@@ -49,6 +49,11 @@ Assistant needs to deploy a Worker
   names and purposes only — **never a value** — and is available in all three
   access modes. Where the host has no MCP resource support, it simply does not
   exist, and nothing else changes.
+- **Assistant can save keys you give it.** In `write`/`edit` mode, when you paste a
+  key into the conversation the assistant confirms the name, purpose and grouping
+  with you before storing it. It can file the key under a platform and account,
+  creating them if needed; in `edit` mode it can also replace a key it knows is
+  wrong or expired. `readonly` keeps all write tools unregistered.
 - **Values never reach the model.** No tool returns a key value, in any mode.
 - **Idempotent, hot-reload safe.** The panel re-reads policy on every call.
 
@@ -91,6 +96,23 @@ Settings → Keys → **Add key**.
 Then tell the assistant to use it:
 
 > Deploy the worker, the token is in `$DSH_CLOUDFLARE_TOKEN`.
+
+### Let the assistant save a key you give it
+
+In `write` or `edit` mode you can also hand a key to the assistant right in the
+conversation instead of pasting it into the panel yourself:
+
+> Here's the new token, save it as `DSH_CF_WORK_KEY` for the Cloudflare work account.
+
+The assistant confirms the name, purpose and grouping with you before it stores it,
+so nothing lands in the store without your say-so. Pass a platform and account and
+it files the key under them — the platform and account are created if they don't
+exist yet. In `edit` mode it can also replace a key it knows is wrong or expired.
+
+One caveat: the moment you paste a key into the conversation it is already in the
+transcript, so rotate it afterwards if it has been shared outside this chat.
+`readonly` keeps all write tools unregistered — you must raise the access mode
+first, and the new tools only appear again after a restart.
 
 ### Platform and account
 
@@ -312,8 +334,8 @@ The short version:
 ## Development
 
 ```bash
-npm test            # both suites — 486 assertions
-npm run test:host   # host half: policy, store, tools, gateway, MCP resources (335)
+npm test            # both suites — 509 assertions
+npm run test:host   # host half: policy, store, tools, gateway, MCP resources (358)
 npm run test:client # client bundle: contract, slots, RPC, dictionaries (151)
 ```
 
