@@ -1717,6 +1717,104 @@ describe('[28] the prompt carries the current key inventory');
     });
 }
 
+describe('[29] tools: key_panel_set auto-classifies under a platform/account');
+{
+    const s = new KeyStore(join(toolsDir, 'classify.json'));
+    s.setPolicy({ accessMode: 'write' });
+    const ctx = toolCtx();
+    registerModelTools({ ctx, store: s, resync: () => {}, ledger: new ConfirmationLedger() });
+    const tool = () => ctx.registered.get('key_panel_set');
+
+    await itAsync('files a key under a new platform/account, creating both', async () => {
+        const value = await tool().execute({
+            name: 'DSH_CF_WORK_KEY', value: 'cf-secret-77', description: 'Cloudflare work token',
+            platform: 'CF', account: 'WORK', field: 'key',
+        }, {});
+        eq(value.stored, true);
+        eq(value.grouped, true);
+        const rec = s.get('DSH_CF_WORK_KEY');
+        eq(rec.platform, 'CF');
+        eq(rec.account, 'WORK');
+        eq(rec.field, 'key');
+        return true;
+    });
+
+    it('the platform and account were actually created', () => {
+        eq(s.platforms().map(p => p.identifier), ['CF']);
+        eq(s.accounts('CF').map(a => a.identifier), ['WORK']);
+        return true;
+    });
+
+    await itAsync('a second key under the same group is idempotent', async () => {
+        const value = await tool().execute({
+            name: 'DSH_CF_WORK_ID', value: 'cf-id-77', description: 'Cloudflare work account id',
+            platform: 'CF', account: 'WORK', field: 'id',
+        }, {});
+        eq(value.stored, true);
+        eq(s.platforms().length, 1);
+        eq(s.accounts('CF').length, 1);
+        return true;
+    });
+
+    await itAsync('a partial slot is refused and stores nothing', async () => {
+        const value = await tool().execute({
+            name: 'DSH_PARTIAL', value: 'v', description: 'partial', platform: 'CF',
+        }, {});
+        eq(value.stored, false);
+        eq(s.has('DSH_PARTIAL'), false);
+        return true;
+    });
+
+    await itAsync('an invalid group identifier is refused', async () => {
+        const value = await tool().execute({
+            name: 'DSH_BADGRP', value: 'v', description: 'bad group',
+            platform: 'cf-bad', account: 'WORK', field: 'key',
+        }, {});
+        eq(value.stored, false);
+        eq(s.has('DSH_BADGRP'), false);
+        return true;
+    });
+
+    await itAsync('the result never carries the value', async () => {
+        const value = await tool().execute({
+            name: 'DSH_LEAKCHECK', value: 'top-secret-77', description: 'leak check',
+            platform: 'CF', account: 'WORK', field: 'key',
+        }, {});
+        if (JSON.stringify(value).includes('top-secret-77')) throw new Error('a value leaked into the result');
+        const rendered = JSON.stringify(tool().output.render({}, value));
+        if (rendered.includes('top-secret-77')) throw new Error('a value leaked into the render');
+        return true;
+    });
+}
+
+describe('[30] store: ensurePlatform / ensureAccount are idempotent');
+{
+    const f = join(toolsDir, 'ensure.json');
+    const s = new KeyStore(f);
+    it('creates then returns the same platform', () => {
+        const first = s.ensurePlatform('CF', { label: 'Cloudflare' });
+        const second = s.ensurePlatform('CF', { label: 'Different' });
+        eq(first.label, 'Cloudflare');
+        eq(second.label, 'Cloudflare');
+        eq(s.platforms().length, 1);
+        return true;
+    });
+    it('creates then returns the same account', () => {
+        const first = s.ensureAccount('CF', 'WORK', { label: 'Work' });
+        const second = s.ensureAccount('CF', 'WORK', { label: 'Other' });
+        eq(first.label, 'Work');
+        eq(second.label, 'Work');
+        eq(s.accounts('CF').length, 1);
+        return true;
+    });
+    it('survives a reload from disk', () => {
+        const reloaded = new KeyStore(f);
+        eq(reloaded.platforms().length, 1);
+        eq(reloaded.accounts('CF').length, 1);
+        return true;
+    });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
 
